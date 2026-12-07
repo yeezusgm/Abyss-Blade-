@@ -1,0 +1,12 @@
+// Progreso separado de los encargos de Otter; cada objeto solo se recoge una vez.
+export function buildSideCharacters(level){
+ const m=level.plague.start;
+ return [
+  {id:'iria',name:'Iria',title:'Un jardín para el regreso',where:'Umbral de la Raíz',x:160.9,y:.75,look:'nara',reward:36,offer:'Mi jardín quedó vacío cuando el bosque se oscureció. ¿Me ayudarías a reunir dos plantas que aún resisten?',success:'Volverán a florecer. Gracias, Rowena; guardaré semillas para quienes regresen.',items:[{id:'brote',name:'Brote de vigilia',where:'Bosque de la Vigilia',x:22,y:1.76},{id:'flor',name:'Flor del umbral',where:'Camino hacia las Cisternas',x:129,y:2.55}]},
+  {id:'elian',name:'Elián',title:'Las páginas del cartógrafo',where:'Galería de la Bruma',x:346.5,y:.12,look:'villager3',reward:42,offer:'Perdí dos páginas de mi mapa entre la gruta y las terrazas. Sin ellas no podré guiar a nadie. ¿Las buscarías?',success:'Las líneas encajan otra vez. Ahora otros podrán encontrar el camino entre la niebla.',items:[{id:'mapa-gruta',name:'Página de la gruta',where:'Gruta del Silencio',x:308,y:1.28},{id:'mapa-terraza',name:'Página de las terrazas',where:'Galería de la Bruma',x:370,y:.37}]},
+  {id:'sira',name:'Sira',title:'Remedios entre la peste',where:'Umbral del Vivero',x:m+166,y:-.35,look:'villager2',reward:50,offer:'Aún hay habitantes enfermos que podemos ayudar. Necesito dos ingredientes del Marjal; los dejé marcados en tu diario.',success:'Con esto podré preparar el remedio. No sé cuánto durará, pero les dará tiempo.',items:[{id:'musgo',name:'Musgo de ribera',where:'Estero de las Costras',x:m+18.7,y:.48},{id:'sal-clara',name:'Sal clara',where:'Decantaderos de Sal',x:m+74.5,y:2.57}]}
+ ];
+}
+export function restoreSideState(saved,characters){const out={};for(const q of characters){const v=saved?.[q.id]||{};out[q.id]={accepted:v.accepted===true,found:q.items.map(i=>i.id).filter(id=>Array.isArray(v.found)&&v.found.includes(id)),complete:v.complete===true};if(out[q.id].complete)out[q.id].accepted=true;}return out;}
+export function collectSideItem(state,q,id){const v=state[q.id];if(!v?.accepted||v.complete||v.found.includes(id)||!q.items.some(i=>i.id===id))return false;v.found.push(id);return true;}
+export function finishSideQuest(state,q,purse){const v=state[q.id];if(!v?.accepted||v.complete||!q.items.every(i=>v.found.includes(i.id)))return false;v.complete=true;purse.credit(q.reward);return true;}
