@@ -1,5 +1,5 @@
 const clamp=(n,lo,hi)=>Math.max(lo,Math.min(hi,n));
-export const times=Object.freeze({intro:1.30,windup:.92,strike:.62,recover:1.05});
+export const times=Object.freeze({intro:1.30,windup:.72,strike:.62,recover:.75});
 export function observatory(offset=0){
  const left=466.7+offset,right=479.75+offset;
  return Object.freeze({left,right,trigger:left+.72,entry:left+1.05,center:(left+right)/2,
@@ -45,7 +45,7 @@ export function ritual(offset=0){
    }
   }
   switch(b.phase){
-   case 'intro':if(b.t>=times.intro){b.pause=.9;phase('recover');}break;
+   case 'intro':if(b.t>=times.intro){b.pause=times.recover;phase('recover');}break;
    case 'recover':if(b.t>=b.pause){b.attackKind=Math.random()<.34?'slam':'side';b.hand=Math.random()<.5?-1:1;b.hit=false;b.waveSpawned=false;phase('windup');signal('raise');}break;
    case 'windup':if(b.t>=times.windup){phase('strike');}break;
    case 'strike':{
@@ -58,7 +58,7 @@ export function ritual(offset=0){
     }
     const fist=slam?(Math.abs(p.x-(b.x-2.9))<Math.abs(p.x-(b.x+2.9))?b.x-2.9:b.x+2.9):x;
     if(!b.hit&&b.t>=.10&&b.t<=.38&&Math.abs(p.x-fist)<1.15+(p.width||.6)/2&&p.y<arena.floor+1.20&&!p.dash){b.hit=!!damage(1,Math.sign(fist-b.x)||b.hand);}
-    if(b.t>=times.strike){b.pause=1.05+Math.random()*.35;phase('recover');}
+    if(b.t>=times.strike){b.pause=times.recover+Math.random()*.25;phase('recover');}
     break;
    }
   }

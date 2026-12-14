@@ -109,7 +109,13 @@ export function createLandmarks(T,scene,level,sprites){
       const dx=sim.player.x-p.q.x,near=Math.abs(dx)<27;
       if(p.actor){if(near)p.actor.pose(p.q.x,p.q.y,dx<0?-1:1,Math.floor(t*5)%7);else p.actor.mesh.visible=false;continue;}
       p.o.mesh.visible=near;const img=villagerArts[p.q.look],frame=Math.floor(t*5)%7;
-      if(near&&img?.complete&&img.naturalWidth&&p.frame!==frame){const c=p.o.c;c.clearRect(0,0,64,96);c.imageSmoothingEnabled=false;c.drawImage(img,frame*90+22,27,52,48,0,16,64,80);p.o.t.needsUpdate=true;p.frame=frame;}
+      if(near&&img?.complete&&img.naturalWidth&&p.frame!==frame){
+        const c=p.o.c,feet=p.q.look==='villager2'?[65,66,65,64,65,65,65]:[64,64,64,64,64,64,64];
+        // Place the visible feet at the canvas baseline on every idle frame.
+        const y=96-(feet[frame]-27)*80/48;
+        c.clearRect(0,0,64,96);c.imageSmoothingEnabled=false;
+        c.drawImage(img,frame*90+22,27,52,48,0,y,64,80);p.o.t.needsUpdate=true;p.frame=frame;
+      }
       if(near)p.o.mesh.scale.x=dx<0?-1:1;
     }
     let portraitFrame=null;

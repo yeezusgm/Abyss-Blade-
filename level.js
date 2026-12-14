@@ -89,8 +89,8 @@ export const level = {
       switches:[{id:'moon',name:'Luna',icon:'☾',x:173.2,y:3.55},{id:'root',name:'Raíz',icon:'♧',x:182,y:.45},{id:'fire',name:'Llama',icon:'♢',x:196.3,y:3.85}],order:['moon','root','fire']},
   ],
   echoes:[
-    {id:'threshold',x:100,y:.75,lines:['ROWENA — Pensé que la torre era el final.','EL ECO — Era un umbral. La espada recuerda el agua debajo de estas piedras. Sigue su curso.']},
-    {id:'deep',x:215.5,y:.65,lines:['EL ECO — El corazón no termina aquí. La grieta conduce al lugar donde nació la espada.','ROWENA — Entonces la llevaré hasta allá. Todavía me queda un poco de luz.']},
+    {id:'threshold',x:100,y:.75,lines:['ROWENA — Pensé que la torre era el final.','EL ECO — Era un umbral. La espada recuerda el agua debajo de estas piedras. Sigue su curso.', 'ROWENA — ¿Recuerda? Hablas de ella como si hubiera estado viva.', 'EL ECO — Tal vez solo repito lo que escuché aquí. No sé quién dejó ese recuerdo en mí.']},
+    {id:'deep',x:215.5,y:.65,lines:['EL ECO — El corazón no termina aquí. La grieta conduce al lugar donde nació la espada.','ROWENA — Entonces la llevaré hasta allá. Todavía me queda un poco de luz.', 'EL ECO — Cuando miras las sombras, algunas se apartan. Otras se acercan, como si reconocieran la espada.', 'ROWENA — Si todavía recuerdan algo, no quiero olvidar que fueron alguien.']},
     {id:'water',x:152.5,y:.72,lines:['ROWENA — El agua sigue clara, incluso aquí.','EL ECO — Lo que se oscurece no pierde todo lo que era. Recuérdalo cuando llegues a las raíces.']},
   ],
   lighting:[
@@ -164,6 +164,9 @@ export const level = {
     'EL ECO — Lo que tomes de estas ruinas también dejará una huella en ti.',
     'ROWENA — La espada… El bosque estaba cantando. Ahora no oigo nada.',
     'EL ECO — Busca la raíz bajo la torre. Todavía queda una luz que no has perdido.',
+    'ROWENA — ¿Quién eres? Pareces conocer este lugar.',
+    'EL ECO — Recuerdo fragmentos, no mi nombre. Cuando la espada despertó, algo de mí despertó con ella.',
+    'ROWENA — Entonces encontraremos respuestas los dos. Pero primero debo saber si queda alguien en el bosque.',
   ],
   ending: [
     'ROWENA — Creí que con su poder podría arreglarlo todo. La devuelvo a donde debió quedarse.',

@@ -1,3 +1,4 @@
+import {witnessProgress} from './relatos.js';
 // This is a view of the story's own state. Opening the journal cannot accept
 // an errand, collect a reward, or invent progress for an older save.
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -5,7 +6,7 @@ const n=(x,min,max)=>Math.min(max,Math.max(min,Number.isFinite(x)?Math.floor(x):
 const has=(set,key)=>set instanceof Set?set.has(key):Array.isArray(set)&&set.includes(key);
 const setSize=set=>set instanceof Set?set.size:Array.isArray(set)?set.length:0;
 
-export function questEntries({sword=false,journey={},marsh={},won=false,complete=false,secondWon,errands=[],jobs=[],level={},villageFinds=new Set(),sideState={}}={}){
+export function questEntries({sword=false,journey={},marsh={},won=false,complete=false,secondWon,errands=[],jobs=[],level={},villageFinds=new Set(),sideState={},coreFound=new Set(),witnessSeen=new Set()}={}){
   const entries=[];
   const locks=(level.puzzles??[]).filter(p=>!p.id.startsWith('aldea-')).map(p=>p.id),relics=(level.relics??[]).map(r=>r.id);
   const passed=locks.filter(id=>has(journey.cleared,id)).length,found=relics.filter(id=>has(journey.relics,id)).length;
@@ -31,6 +32,7 @@ export function questEntries({sword=false,journey={},marsh={},won=false,complete
   story('espada','La llamada del Eco','BUSCA','blade','Santuario del Eco',
     'Sigue el sendero del bosque hasta el santuario. Acércate al altar y toma la espada que llama a Rowena.',
     'Rowena encontró la Espada del Abismo en el santuario. Al tomarla, el bosque perdió su luz.',sword);
+  if(sword){const trail=witnessProgress(witnessSeen),done=trail.done===trail.total;entries.push({id:'testigos',kind:'main',title:'Las voces que quedan',verb:done?'RECUERDA':'ESCUCHA',seal:'lantern',site:done?'Los caminos del Abismo':trail.missing[0].where,description:done?'Otter, Iria, Elián y Sira compartieron lo que recuerdan: la oscuridad es anterior al despertar de la espada y aún hay personas a quienes ayudar.':trail.missing[0].clue+' Escucha a quienes conocieron el mundo antes de su caída; puedes hablar con ellos en cualquier orden.',done,meter:tally(trail.done,trail.total,'Testimonios escuchados')});}
   story('runas','Las puertas del abismo','DESCIFRA','rune',firstLock==='water'?'Cisternas del Velo':'Raíces del Abismo',
     firstLock==='water'?'Encuentra la inscripción de las Cisternas. Sus palabras te guiarán hasta las runas de la primera compuerta.':'Busca la inscripción entre las raíces. Activa sus runas para abrir el Sello del Abismo.',
     'La Compuerta del Velo y el Sello del Abismo cedieron. El camino más allá de las raíces quedó abierto.',
@@ -91,11 +93,12 @@ export function questEntries({sword=false,journey={},marsh={},won=false,complete
     entries.push({id:'nara-'+job.dest,kind:'side',title:job.title,verb:done?'ENTREGA':phase===2?'REGRESA':'REÚNE',seal:job.seal||'vial',site,
       done,description:done?finished:phase===2?give:collect,meter:tally(done?2:step-1,2,'Recoger y entregar'),benefit:job.reward+' Nux'});
   }
+  if(won&&!secondWon){const count=level.ossuaryCore?.mechanisms?.filter(m=>has(coreFound,m.id)).length??0;entries.push({id:'nucleo-osario',kind:'side',title:'El Núcleo del Osario',verb:count===3?'REGRESA':'ACTIVA',seal:'rune',site:'Galerías del Osario',description:count===3?'Los tres mecanismos despiertan. Regresa al fondo del Osario y enfrenta a la Cantora.':'Desde la entrada de las Galerías del Osario, atraviesa la puerta del Núcleo. Supera los fosos y activa los tres mecanismos para despertar a la Cantora.',done:count===3,meter:tally(count,3,'Mecanismos activados')});}
   // The Cantora already awards the sixth slot in the campaign. Her optional
   // hunt appears only after the Mage, and only in hosts that track her outcome.
   if((won||secondWon===true)&&typeof secondWon==='boolean')entries.push({id:'cantora',kind:'side',title:'La Cantora del Osario',verb:'CAZA',seal:'cantora',
     site:'Galerías del Osario',description:secondWon?'El canto se apagó en las galerías. Rowena ya puede llevar seis amuletos a la vez.':
-    'Vuelve a las Galerías del Osario. Busca a la Cantora en el fondo del pozo y derrota a la guardiana.',
+    'Activa los tres mecanismos del Núcleo del Osario y luego derrota a la Cantora en el fondo del pozo.',
     done:secondWon,meter:null,benefit:'Sexta ranura de amuleto'});
   return entries;
 }

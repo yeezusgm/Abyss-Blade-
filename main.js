@@ -33,10 +33,13 @@ import {travelView} from './carta-faros.js';
 import {atlasView} from './atlas-paginas.js';
 import {sections,codexFrame} from './codice-marco.js';
 import {defaultSkin,skins,skinById,resolveSkin,skinMarkup} from './apariencias.js';
+import {gearY,createCoreArt} from './nucleo-osario.js';
+import {restoreWitnesses,witnessLines} from './relatos.js';
+import {forestAmbience} from './forest-audio.js';
 import {directionFor,spatialIndex,focusables,focusOn,cycle,pageSizes} from './menu-keys.js';
 const query=new URLSearchParams(location.search),sid=Number(query.get('ranura')),zi=Number(query.get('ruta'));
-let original=null;try{original=JSON.parse(localStorage.getItem('abyss-blade-demo-slot-'+sid));}catch{}
-const level=buildCampaign(base);let secondWon=false,pendingDoor=null,machine=null,machineInfo={};
+let original=null;try{original=JSON.parse(localStorage.getItem('abyss-blade-slot-'+sid));}catch{}
+const level=buildCampaign(base);let secondWon=false,spiderWon=false,spiderLocked=false,pendingDoor=null,machine=null,machineInfo={};
 const $=s=>document.querySelector(s), overlay=$('#overlay'), hud=$('#hud'), hint=$('#hint');
 const touchMedia=matchMedia('(any-pointer:coarse)');
 let touch=touchMedia.matches;
@@ -55,20 +58,21 @@ const scene=new THREE.Scene(), camera=new THREE.OrthographicCamera(-10,10,5,-5,.
 // The forge increases sword damage up to four; give ordinary enemies more
 // staying power without changing the separately balanced boss encounters.
 const campaignEnemies=level.enemies.filter(e=>e.id!==level.keeper).map(e=>
-  e.id==='cantora'||!Number.isFinite(e.hp)?e:{...e,hp:Math.ceil(e.hp*1.5)});
+  e.id==='cantora'||e.id==='spider-boss'||!Number.isFinite(e.hp)?e:{...e,hp:Math.ceil(e.hp*1.5)});
 const sim=createSimulation({...level,enemyUpdateRadius:32,enemies:campaignEnemies,health:6,hasSword:false});
 const world=createWorld(THREE,scene,{...level,swordX:level.sword.x,gateX:level.archiveAltar.x});
 let cameraSupport='ground',cameraOffset=.36;
 const pan=createPanTravel(level.spawn.x,2.6),cloudPan=createPanTravel(level.spawn.x,level.spawn.y),depthBands=createDepthBands(THREE,scene);
 let panCut=true,wasFramed=false;
 level.sideCharacters=buildSideCharacters(level);
-let sideState=restoreSideState(null,level.sideCharacters);
+let sideState=restoreSideState(null,level.sideCharacters),witnessSeen=restoreWitnesses();
 const sprites=createSpriteLibrary(THREE), actors=createActors(THREE,scene,sim,sprites);
 const journey=createJourney(level,sim), landmarks=createLandmarks(THREE,scene,level,sprites), caves=createCaves(THREE,scene);
 const forgeArt=createForgeArt(THREE,scene,level.forge);
 const marsh=createMarsh(level.plague,sim),marshArt=createPlagueArt(THREE,scene,level.plague),marshMarkers=createMarshMarkers(THREE,scene,level.plague);
 const villageArt=createVillageArt(THREE,scene,level.village),villageFinds=new Set();
 const elfArt=createElfArt(THREE,scene,level.elfGrove);
+const coreArt=createCoreArt(THREE,scene,level.ossuaryCore),coreFound=new Set();
 const marshShutters=level.plague.platforms.filter(g=>g.gateId).map(g=>({...g,plaque:level.plague.devices.find(d=>d.role==='clue'&&g.gateId==='peste-'+d.puzzle)}));
 const veil=$('#cave-veil'),purse=createPurse();
 let inventoryTab='objects',charmChoice='seed',wareChoice='seed',notice='',skinId=defaultSkin,skinChoice=defaultSkin;
@@ -77,27 +81,30 @@ let errands=jobs.map(()=>0), stickUp=false;
 const discoveredCheckpoints=new Set();
 let slot=0, station=null, cinema=null, intro=null, optionReturn='title', complete=false,profileChoice=1,profileSaves=[],forgeMessage='';
 const profileIds=[1,2,3,4];
-const saveKey=i=>'abyss-blade-demo-slot-'+i;
+const saveKey=i=>'abyss-blade-slot-'+i;
 function readSave(i){try{return JSON.parse(localStorage.getItem(saveKey(i))||'null');}catch{return null;}}
 function storeSave(){if(!slot)return;try{const data={
- version:1,skin:skinId,ritualWon:fight.b.won,inObservatory:fight.locked,errands,sword,rank,apples,crystals,complete,finishAt:complete?level.exit.x:null,elapsed,checkpoint:checkpoint??level.spawn,
+ version:1,witnessSeen:[...witnessSeen],coreFound:[...coreFound],skin:skinId,ritualWon:fight.b.won,inObservatory:fight.locked,errands,sword,rank,apples,crystals,complete,finishAt:complete?level.exit.x:null,elapsed,checkpoint:checkpoint??level.spawn,
  economy:purse.snapshot(),journey:journey.snapshot(),marsh:marsh.snapshot(),sideState,villageFinds:[...villageFinds],seenCheckpoints:[...discoveredCheckpoints],items:pickups.filter(p=>p.taken).map(p=>p.id),
  defeated:sim.enemies.filter(e=>!e.hp).map(e=>e.sourceId),
-};const out={...data,road:1,secondWon};
+};const out={...data,road:1,secondWon,spiderWon};
 localStorage.setItem(saveKey(slot),JSON.stringify(out));}catch{}}
-const opt=(()=>{try{return JSON.parse(localStorage.getItem('abyss-blade-demo-options')||'{}');}catch{return {};}})();
+const opt=(()=>{try{return JSON.parse(localStorage.getItem('abyss-blade-options')||'{}');}catch{return {};}})();
 let volume=Number.isFinite(opt.volume)?THREE.MathUtils.clamp(opt.volume,0,1):.7;
 let lowMotion=opt.motion===true;
 const quiet=()=>reduce.matches||lowMotion;
-function saveOptions(){try{localStorage.setItem('abyss-blade-demo-options',JSON.stringify({volume,motion:lowMotion}));}catch{}}
+function saveOptions(){try{localStorage.setItem('abyss-blade-options',JSON.stringify({volume,motion:lowMotion}));}catch{}}
 let deathSequence=null;
 let mode='title', apples=0, crystals=0, rank=1, sword=false, corruption=0, elapsed=0, fx=0, flash=0, toast=0, acc=0, last=performance.now(), camX=level.spawn.x+4,camY=2.6, vw=20,vh=10, sequence=null, checkpoint=null, selected='heal';
 const held={},prev={},pressed=new Set(),touchMap=new Map();
 const keys={ArrowLeft:'left',KeyA:'left',ArrowRight:'right',KeyD:'right',Space:'jump',KeyW:'aimUp',ArrowUp:'aimUp',KeyJ:'attack',KeyK:'dash',ShiftLeft:'dash',KeyE:'interact',KeyI:'inventory',KeyM:'map',Escape:'pause'};
 function msg(text){$('#toast').textContent=text;toast=2;}
 const audio={};
-for(const k of ['attack','awakening','echo','fragment','heal','hit','hurt','jump'])audio[k]=new Audio('./assets/'+k+'.wav');
+for(const k of ['attack','awakening','echo','fragment','heal','hit','hurt','jump'])audio[k]=new Audio('./assets/'+(k==='jump'?'jump-understated':k)+'.wav');
+audio.sword=new Audio('./assets/sword-swing.wav');
 function play(k,gain=.26){if(volume>0&&audio[k]){const a=audio[k].cloneNode();a.volume=gain*volume;a.play().catch(()=>{});}}
+const forestSound=forestAmbience(new Audio('./assets/forest-ambient.ogg'));
+for(const event of ['pointerdown','keydown'])addEventListener(event,()=>forestSound.unlock(),{passive:true});
 function crystalMesh(type){
  const group=new THREE.Group();
  const col=type==='apple'?0xff8872:0xeab5ff;
@@ -177,7 +184,7 @@ let faroChoice=null,faroPage=null,faroSheet=null,atlasPage=0,atlasSheet=null;
 let bookReturn='play',mapReturn='play',travelReturn='play',lastLiveQuest=null;
 function openBook(tab=inventoryTab,from='play'){bookReturn=from;inventoryTab=tab;notice='';show('inventory');}
 function openMap(from='play'){mapReturn=from;atlasPage=0;show('map');}
-function openTravel(origin,from,preferred=null){if(fight.locked)return;station=origin;travelReturn=from;faroChoice=preferred;faroPage=null;show('travel');}
+function openTravel(origin,from,preferred=null){if(fight.locked||spiderLocked)return;station=origin;travelReturn=from;faroChoice=preferred;faroPage=null;show('travel');}
 function backMenu(){
  if(mode==='profile-delete'){show('slots');return;}
  if(mode==='inventory'){show(bookReturn);return;}
@@ -202,7 +209,7 @@ function renderSheet(section,body,actions=''){
 }
 function renderBook(){
  if(inventoryTab==='quests'){
-  questRows=questEntries({sword,journey,marsh,won:fight.b.won,secondWon,complete,errands,jobs,level,villageFinds,sideState});
+  questRows=questEntries({sword,journey,marsh,won:fight.b.won,secondWon,complete,errands,jobs,level,villageFinds,sideState,coreFound,witnessSeen});
   questSheet=questView(questRows,{selected:questChoice,showDone,page:questPage,size:pageSizes(stage.clientWidth,stage.clientHeight).quests});
   questChoice=questSheet.selected;questPage=questSheet.page;
   renderSheet('quests',questSheet.html);
@@ -224,7 +231,7 @@ function renderFaros(){
  faroChoice=faroSheet.selected;faroPage=faroSheet.page;renderSheet('travel',faroSheet.html);defaultMenuFocus();
 }
 function renderAtlas(){
- atlasSheet=atlasView({level,journey,marsh,player:sim.player,page:atlasPage,locked:fight.locked});atlasPage=atlasSheet.page;
+ atlasSheet=atlasView({level,journey,marsh,player:sim.player,page:atlasPage,locked:fight.locked||spiderLocked});atlasPage=atlasSheet.page;
  renderSheet('map',atlasSheet.html);defaultMenuFocus();
 }
 function setTab(id){if(!sections.includes(id))return;inventoryTab=id;notice='';renderBook();}
@@ -259,7 +266,7 @@ function pick(el,keyboard=false){
  else if(keyboard)focusOn(el);
 }
 function confirmFaro(){
- if(mode!=='travel'||!faroSheet?.canTravel||fight.locked)return;
+ if(mode!=='travel'||!faroSheet?.canTravel||fight.locked||spiderLocked)return;
  const dest=level.stations.find(s=>s.id===faroChoice);
  if(!dest||!station||dest.id===station.id||!journey.unlocked.has(dest.id)||(dest.x>=level.plague.start&&!marsh.admitted))return;
  if(relocate(dest)){play('echo');show('play');storeSave();msg('Estatua · '+dest.name);}
@@ -342,8 +349,6 @@ function show(next){
    panel('<h2>Tienda de Otter</h2>',merchantMarkup(charms,purse,wareChoice)+(notice?'<p class="equip-notice" role="status">'+safeText(notice)+'</p>':''),action('jobs','Encargos de Otter')+buy+resume(),'MERCADER DE LINTERNAS');
    overlay.className='wide merchant';addOtterPortrait();
  }
- if(next==='demo-complete'){panel('<h2>Has vencido al Guardián</h2>','<p>Rowena ha superado el Observatorio del Eclipse. Aquí termina esta versión de Abyss Blade.</p><p>Gracias por jugar.</p>',action('totitle','Menú principal','primary'),'FIN DE LA DEMO');return;}
- if(next==='duelwon')panel('<h2>Guardián vencido</h2>','<p>Has vencido al guardián. En la historia, su derrota abre la entrada al Marjal de la Peste.</p>',action('duel','Repetir ensayo','primary')+action('totitle','Menú principal'),'ENSAYO');
  if(next==='complete')panel('<h2>Bajo la luz de la luna</h2>','<p>Rowena ha cruzado los jardines élficos. Entre las ramas todavía permanece una luz que el Abismo no ha alcanzado.</p>',action('resume','Seguir explorando','primary')+action('totitle','Menú principal'),'FIN DEL CAPÍTULO');
 }
 function renderProfiles(){
@@ -363,19 +368,23 @@ function updateInventory(){
  for(const b of overlay.querySelectorAll('[data-item]'))b.setAttribute('aria-pressed',String(b.dataset.item===selected));
  const heal=selected==='heal',name=heal?'Manzana del bosque':'Cristales del abismo';
  $('#item-info').innerHTML='<strong>'+name+'</strong><p>'+(heal?'Recupera dos puntos de vida. '+(!apples?'No llevas manzanas.':sim.player.hp>=sim.player.maxHp?'Rowena ya tiene toda su vida.':'Pulsa J para comer una.'):'Sirven para templar la espada en la Forja de la Raíz, a la derecha de la estatua del Umbral.')+'</p><small>Espada: '+(sword?'nivel '+rank:'aún no la tienes')+'</small>';
- const btn=$('#use');btn.disabled=heal?(!apples||sim.player.hp>=sim.player.maxHp):(!journey.unlocked.has(level.forge.stationId)||fight.locked);
- btn.textContent=heal?'Usar manzana':fight.locked?'Estatuas selladas':journey.unlocked.has(level.forge.stationId)?'Localizar forja':'Descubre la estatua del Umbral';
+ const btn=$('#use');btn.disabled=heal?(!apples||sim.player.hp>=sim.player.maxHp):(!journey.unlocked.has(level.forge.stationId)||fight.locked||spiderLocked);
+ btn.textContent=heal?'Usar manzana':fight.locked||spiderLocked?'Estatuas selladas':journey.unlocked.has(level.forge.stationId)?'Localizar forja':'Descubre la estatua del Umbral';
 }
 function relocate(dest,restore=false){
- if(fight.locked&&!restore)return false;
+ if((fight.locked||spiderLocked)&&!restore)return false;
  if(!sim.teleport(dest.x,dest.y,{checkpoint:true,restore}))return false;
  checkpoint={x:dest.x,y:dest.y};panCut=true;camX=dest.x;camY=dest.y+vh*.36;cameraSupport='ground';cameraOffset=.36;clearInput();bits.length=0;return true;
 }
 function reset(data){
  panCut=true;
+ spiderLocked=false;
+ // Existing saves already in the elven region retain access after the update.
+ spiderWon=data?.spiderWon===true||(data?.spiderWon===undefined&&(((data?.checkpoint?.x??0)>=level.elfGrove.start&&(data?.checkpoint?.x??0)<=level.elfGrove.end)||data?.journey?.unlocked?.some(id=>id.startsWith('elfos-'))));
  if(data&&!data.road){data={...data,checkpoint:data.checkpoint?{...data.checkpoint,x:roadX(data.checkpoint.x)}:level.spawn,finishAt:data.complete?level.archiveAltar.x:null};}
  questChoice=lastLiveQuest=null;questPage=0;showDone=false;charmChoice=wareChoice='seed';bookReturn=mapReturn=travelReturn='play';
- secondWon=!!data?.secondWon;fight.reset(data?.ritualWon===true);skinId=resolveSkin(data?.skin,fight.b.won);skinChoice=skinId;actors.setSkin(skinId);errands=jobs.map((_,i)=>[1,2,3].includes(data?.errands?.[i])?data.errands[i]:0);sim.reset();journey.reset();purse.restore();inventoryTab='objects';notice='';discoveredCheckpoints.clear();selected='heal';apples=crystals=0;rank=1;sword=false;checkpoint={...level.spawn};corruption=0;elapsed=0;complete=false;station=null;cinema=null;sequence=null;bits.length=0;
+ witnessSeen=restoreWitnesses(data?.witnessSeen);coreFound.clear();for(const id of data?.coreFound??[])if(level.ossuaryCore.mechanisms.some(m=>m.id===id))coreFound.add(id);secondWon=!!data?.secondWon;fight.reset(data?.ritualWon===true);skinId=resolveSkin(data?.skin,fight.b.won);skinChoice=skinId;actors.setSkin(skinId);errands=jobs.map((_,i)=>[1,2,3].includes(data?.errands?.[i])?data.errands[i]:0);sim.reset();journey.reset();purse.restore();inventoryTab='objects';notice='';discoveredCheckpoints.clear();selected='heal';apples=crystals=0;rank=1;sword=false;checkpoint={...level.spawn};corruption=0;elapsed=0;complete=false;station=null;cinema=null;sequence=null;bits.length=0;
+ sim.setGate('spider-entry',true);sim.setGate('spider-exit',spiderWon);const spider=sim.enemies.find(e=>e.sourceId==='spider-boss');if(spider){spider.active=false;if(spiderWon)spider.hp=0;}
  marsh.restore(data?.marsh,fight.b.won);sideState=restoreSideState(data?.sideState,level.sideCharacters);villageFinds.clear();for(const task of level.village.tasks)if(data?.villageFinds?.includes(task.id))villageFinds.add(task.id);if(marsh.complete)sim.setGate('aldea-entrada',true);machine=null;machineInfo={};pickups.forEach(p=>p.taken=false);
  if(data?.version===1){
   apples=Math.max(0,Math.trunc(data.apples)||0);crystals=Math.max(0,Math.trunc(data.crystals)||0);rank=Math.max(1,Math.trunc(data.rank)||1);sword=!!data.sword;complete=fight.b.won&&marsh.complete&&!!data.complete&&data.finishAt===level.exit.x;elapsed=data.elapsed||0;
@@ -386,7 +395,7 @@ function reset(data){
   for(const e of sim.enemies)if(data.defeated?.includes(e.sourceId)){e.hp=0;e.state='dead';if(!data.economy)purse.credit(legacyNuxReward(e.type));}
   if(!relocate(loadDestination(data,level,marsh,fight.arena),true))relocate(fight.b.won?level.archiveAltar:level.spawn,true);
  }
- camX=sim.player.x+2;camY=sim.player.y+vh*.36;cameraSupport='ground';cameraOffset=.36;show(fight.b.won?'demo-complete':'play');storeSave();
+ camX=sim.player.x+2;camY=sim.player.y+vh*.36;cameraSupport='ground';cameraOffset=.36;show('play');storeSave();
 }
 function beginDeath(){
  if(deathSequence)return;
@@ -403,7 +412,7 @@ function updateDeath(dt){
  }
  if(phase.done){const lost=deathSequence.lost;deathSequence=null;$('#death-fade').style.opacity=0;show('play');if(lost)msg('Perdiste '+lost+' Nux al morir.');}
 }
-function retry(){const dest=fight.locked?{x:fight.arena.entry,y:fight.arena.floor}:checkpoint??level.spawn;
+function retry(){if(spiderLocked){spiderLocked=false;reset(readSave(slot));return;}const dest=fight.locked?{x:fight.arena.entry,y:fight.arena.floor}:checkpoint??level.spawn;
  fight.reset(fight.b.won);if(!relocate(dest,true)){reset(readSave(slot));return;}show('play');}
 function speak(lines,onDone=()=>show('play')){clearInput();sequence={lines,i:0,onDone};nextLine();}
 function nextLine(){
@@ -462,9 +471,8 @@ overlay.addEventListener('click',e=>{
  if(id==='confirmtravel'){confirmFaro();return;}
  if(id==='openquests'){openBook('quests','map');return;}
  if(id==='openbook'){openBook(inventoryTab,'pause');return;}
- if(id==='recall'&&mode==='map'&&!fight.locked&&journey.unlocked.size){openTravel({id:'recall'},'map');return;}
+ if(id==='recall'&&mode==='map'&&!fight.locked&&!spiderLocked&&journey.unlocked.size){openTravel({id:'recall'},'map');return;}
  if(id==='jobs'&&mode==='shop'){const lines=updateErrands(errands,purse);storeSave();speak(lines.length?lines:['OTTER — Tus encargos están en Misiones, junto a tu inventario, Row.'],()=>show('shop'));return;}
- if(id==='duel'){slot=0;reset(null);sword=true;sim.equipSword();corruption=1;apples=3;relocate({x:fight.arena.entry,y:fight.arena.floor},true);sim.enemies.forEach(e=>{e.hp=0;});show('play');msg('Ensayo sin guardado · Esquiva los puños y contraataca');return;}
  if(id==='start'||id==='continue'){
   profileSaves=profileIds.map(readSave);const match=profileSaves.findIndex(d=>id==='start'?!d:!!d);
   profileChoice=match<0?1:match+1;show('slots');return;
@@ -536,13 +544,14 @@ for(const event of ['pointerup','pointercancel','lostpointercapture'])touchContr
  touchMap.delete(e.pointerId);if(![...touchMap.values()].includes(act))e.target.classList?.remove('held');
 });
 function nearby(){
- if(fight.locked)return null;
+ if(fight.locked||spiderLocked)return null;
  const p=sim.player, all=[];
  const item=(type,s,label,data)=>{const dx=Math.abs(p.x-s.x),dy=Math.abs(p.y-s.y);if(dx<1.48&&dy<.9)all.push({type,s,label,data,d:dx+dy*2});};
  if(!sword)item('sword',level.sword,'Tomar la espada');
  else item('forge',level.forge,'Usar la Forja de la Raíz',level.forge);
  for(const m of level.merchants)if(sword)item('merchant',m,'Hablar con '+m.name,m);
- for(const d of level.portals)if(sword)item('portal',d,d.name,d);
+ for(const d of level.portals)if(sword&&(d.id!=='nucleo-entrada'||fight.b.won))item('portal',d,d.name,d);
+ if(sword&&fight.b.won)for(const m of level.ossuaryCore.mechanisms)item('core-mechanism',m,coreFound.has(m.id)?'Mecanismo activado · '+m.name:'Activar · '+m.name,m);
  for(const r of level.relics)if(sword&&!journey.relics.has(r.id))item('relic',r,'Recoger '+r.name,r);
  for(const s of level.stations)item('station',s,journey.unlocked.has(s.id)?'Usar estatua · '+s.name:'Activar estatua',s);
  if(sword)for(const q of level.sideCharacters){item('side-npc',q,'Hablar con '+q.name,q);const st=sideState[q.id];if(st.accepted&&!st.complete)for(const obj of q.items)if(!st.found.includes(obj.id))item('side-item',obj,'Recoger · '+obj.name,{q,obj});}
@@ -571,8 +580,9 @@ function interact(){
  if(a.type==='sword'){
   cinema={t:0,facing:sim.player.x>level.sword.x?-1:1,x:sim.player.x};play('awakening',.54);show('cinema');return;
  }
+ if(a.type==='core-mechanism'){const m=a.data;if(coreFound.has(m.id)){msg('Mecanismo activado · '+m.name);return;}coreFound.add(m.id);play('echo',.25);burst(m.x,m.y+.8,0xf2d997,20);storeSave();msg(coreFound.size===3?'El Núcleo despierta · Regresa a la Cantora':m.name+' · '+coreFound.size+' / 3');return;}
  if(a.type==='forge'){forgeMessage='';show('forge');return;}
- if(a.type==='merchant'){notice='';play('echo',.23);speak(['OTTER — Pasa, Row. Tengo amuletos y un par de encargos para el camino.'],()=>show('shop'));return;}
+ if(a.type==='merchant'){notice='';play('echo',.23);if(!witnessSeen.has('otter')){speak(witnessLines('otter',{won:fight.b.won}),()=>{witnessSeen.add('otter');storeSave();show('shop');});return;}speak(['OTTER — Pasa, Row. Tengo amuletos y un par de encargos para el camino.'],()=>show('shop'));return;}
  if(a.type==='portal'){
    const d=a.data;
    if(d.requires?.some(id=>!journey.relics.has(id))){msg(d.requires.length>1?'El Archivo requiere los dos sellos del cruce.':'Este atajo requiere el sello de la región.');return;}
@@ -591,6 +601,7 @@ function interact(){
  if(a.type==='echo'){play('echo');speak(a.data.lines,()=>{journey.heardEchoes.add(a.data.id);storeSave();show('play');});return;}
  if(a.type==='side-npc'){
   const q=a.data,st=sideState[q.id];
+  if(!witnessSeen.has(q.id)){const lines=witnessLines(q.id,{won:fight.b.won});if(lines.length){if(!st.accepted)lines.push(q.name.toUpperCase()+' — '+q.offer,'ROWENA — Buscaré lo que necesitas y volveré.');speak(lines,()=>{witnessSeen.add(q.id);if(!st.accepted)st.accepted=true;storeSave();show('play');});return;}}
   if(!st.accepted){st.accepted=true;storeSave();speak([q.name.toUpperCase()+' — '+q.offer,'ROWENA — Buscaré lo que necesitas y volveré.']);return;}
   if(finishSideQuest(sideState,q,purse)){play('fragment');storeSave();speak([q.name.toUpperCase()+' — '+q.success,'ROWENA — Me alegra haber podido ayudar.','EL ECO — Recompensa · '+q.reward+' Nux.']);return;}
   const left=q.items.filter(i=>!st.found.includes(i.id));
@@ -656,7 +667,10 @@ function cinematicUpdate(dt){
 }
 function resize(){
  const w=innerWidth,h=$('#stage').clientHeight,ar=w/Math.max(1,h);
- vh=Math.max(9.4,12/ar);vw=ar*vh;
+ // Keep a useful vertical framing in portrait windows instead of exposing
+ // a huge area of sky and terrain below the playable level. Narrow screens
+ // see less horizontally; the world retains its normal proportions.
+ vh=Math.min(12.4,Math.max(9.4,12/ar));vw=ar*vh;
  camera.left=-vw/2;camera.right=vw/2;camera.top=vh/2;camera.bottom=-vh/2;camera.updateProjectionMatrix();renderer.setSize(w,h);
  if(mode==='inventory'){questPage=null;renderBook();}else if(mode==='travel'){faroPage=null;renderFaros();}else if(mode==='map')renderAtlas();
 }
@@ -667,8 +681,8 @@ function events(){
  for(const e of sim.events){
   const x=e.x??p.x,y=e.y??(p.y+.65);
   if(e.type==='jump')play('jump',.15);
-  if(e.type==='attack')play('attack',.22);
-  if(e.type==='hit'||e.type==='defeat'){burst(x,y,0xe8a4ff,e.type==='defeat'?28:12);play('hit');fx=.12;if(e.type==='defeat'){const crystal=dropsCrystal(sim.enemies[e.id]?.sourceId);if(crystal)crystals++;const earned=purse.reward(e.enemyType);burst(x,y,0xffcb88,10);if(fight.b.won&&!secondWon&&sim.enemies.some(v=>v.sourceId==='cantora'&&!v.hp)){secondWon=true;purse.unlock(6);msg('Cantora vencida · Sexta ranura abierta');}else msg('+'+earned+' Nux'+(crystal?' · +1 cristal de forja':''));storeSave();}}
+  if(e.type==='attack')play('sword',.22);
+  if(e.type==='hit'||e.type==='defeat'){burst(x,y,0xe8a4ff,e.type==='defeat'?28:12);play('hit');fx=.12;if(e.type==='defeat'){if(e.enemyType==='spider-boss'){spiderWon=true;spiderLocked=false;sim.setGate('spider-entry',true);sim.setGate('spider-exit',true);purse.credit(80);msg('La Tejedora ha caído · Camino élfico abierto');play('awakening',.35);storeSave();continue;}const crystal=dropsCrystal(sim.enemies[e.id]?.sourceId);if(crystal)crystals++;const earned=purse.reward(e.enemyType);burst(x,y,0xffcb88,10);if(fight.b.won&&!secondWon&&sim.enemies.some(v=>v.sourceId==='cantora'&&!v.hp)){secondWon=true;purse.unlock(6);msg('Cantora vencida · Sexta ranura abierta');}else msg('+'+earned+' Nux'+(crystal?' · +1 cristal de forja':''));storeSave();}}
   if(e.type==='enemyShot')play('attack',.17);
   if(e.type==='hurt'){burst(x,y,0xff8f6e);play('hurt');fx=.24;flash=.25;}
   if(e.type==='block'){burst(x,y,0xffd99d,8);play('hit',.18);msg('Esquiva y golpea cuando baje la guardia');}
@@ -681,11 +695,12 @@ const bossHUD=$('#mage-hud');
 const phaseLabels={intro:'Las puertas se han sellado',recover:'Busca una abertura',windup:'¡Prepárate para esquivar!',strike:'¡Dash para cruzar la onda!' };
 let bossLabel='';
 function updateBossHUD(p,framed){
- const isMage=framed&&mode==='play',isSinger=!isMage&&slot&&fight.b.won&&Math.abs(p.x-roadX(402))<9&&mode==='play'&&!secondWon;
- stage.classList.toggle('in-ritual',isMage);bossHUD.hidden=!isMage&&!isSinger;
- const k=isMage?fight.b.phase+':'+fight.b.attackKind:isSinger?'singer:'+sim.enemies.find(e=>e.sourceId==='cantora')?.hp:'';
+ const isMage=framed&&mode==='play',isSpider=spiderLocked&&mode==='play',isSinger=!isMage&&!isSpider&&slot&&fight.b.won&&coreFound.size===3&&Math.abs(p.x-roadX(402))<9&&mode==='play'&&!secondWon;
+ stage.classList.toggle('in-ritual',isMage||isSpider);bossHUD.hidden=!isMage&&!isSinger&&!isSpider;
+ const k=isMage?fight.b.phase+':'+fight.b.attackKind:isSpider?'spider:'+sim.enemies.find(e=>e.sourceId==='spider-boss')?.hp:isSinger?'singer:'+sim.enemies.find(e=>e.sourceId==='cantora')?.hp:'';
  if(k===bossLabel)return;bossLabel=k;
  if(isMage){bossHUD.innerHTML='<small>Observatorio del Eclipse</small><strong>Guardián del Eclipse</strong><span>'+(fight.b.phase==='strike'&&fight.b.attackKind==='side'?'Esquiva el puñetazo':phaseLabels[fight.b.phase])+'</span>';}
+ else if(isSpider){bossHUD.innerHTML='<small>Umbral de los jardines</small><strong>La Tejedora del Umbral</strong><span>Esquiva su embestida y busca una abertura</span>';}
  else if(isSinger)bossHUD.textContent='Cantora del Osario · '+(sim.enemies.find(e=>e.sourceId==='cantora')?.hp||0)+' / 19';
 }
 function onRitual(event,at){
@@ -704,8 +719,8 @@ function onRitual(event,at){
  else if(event==='win'){
   for(const e of sim.enemies)if(e.sourceId.startsWith('archive-'))e.active=true;
   burst(a.x,a.floor+a.core,0xffdcaf,35);play('awakening',.4);
-  if(slot){purse.reward('curator');purse.unlock(5);checkpoint={x:a.entry,y:a.floor};sim.setCheckpoint(checkpoint.x,checkpoint.y);storeSave();show('demo-complete');}
-  else show('duelwon');
+  if(slot){marsh.admit();purse.reward('curator');purse.unlock(5);checkpoint={x:a.right+.75,y:a.floor};sim.setCheckpoint(checkpoint.x,checkpoint.y);storeSave();msg('Apariencias desbloqueadas · Quinta ranura de amuleto');}
+  else show('title');
  }
 }
 $('#skip').onclick=()=>{if(intro){finishIntroduction();return;}if(cinema){cinema.t=3;cinematicUpdate(0);}};
@@ -716,13 +731,17 @@ function frame(now){
  if(mode==='dying'){elapsed+=dt;}
  if(deathSequence)updateDeath(dt);
  if(mode==='play'){
+  const sa=level.spiderArena,spider=sim.enemies.find(e=>e.sourceId==='spider-boss'),player=sim.player;
+  if(!spiderWon&&!spiderLocked&&sword&&spider&&player.x>sa.left+1.2&&player.x<sa.right-1&&player.y<sa.floor+3){
+   if(sim.setGate('spider-entry',false)){spiderLocked=true;spider.active=true;play('awakening',.3);msg('La Tejedora del Umbral · Las salidas se han sellado');}
+  }
   if(marsh.complete&&!sim.isGateOpen('aldea-entrada'))sim.setGate('aldea-entrada',true);
   elapsed+=dt;
   const input={...held};for(const k of pressed)input[k]=true;for(const k of touchMap.values())input[k]=true;
   input.moveAxis=stickAxis;input.aimUp=!!(input.aimUp||stickUp);
   if(input.interact&&!prev.interact)interact();prev.interact=input.interact;
   if(mode==='play'){
-   const singer=sim.enemies.find(e=>e.sourceId==="cantora");if(singer)singer.active=!!slot&&fight.b.won&&!secondWon;acc+=dt;while(acc>=step&&mode==='play'){sim.step(step,input);pressed.clear();if(!fight.b.won && sim.player.x>fight.arena.right-.4){sim.player.x=fight.arena.right-.4;sim.player.vx=Math.min(0,sim.player.vx);}if(sword)fight.tick(step,sim.player,sim.damagePlayer,onRitual);events();acc-=step;}
+   const singer=sim.enemies.find(e=>e.sourceId==="cantora");if(singer)singer.active=!!slot&&fight.b.won&&(coreFound.size===3||secondWon)&&!secondWon;acc+=dt;while(acc>=step&&mode==='play'){sim.step(step,input);pressed.clear();if(sword)fight.tick(step,sim.player,sim.damagePlayer,onRitual);events();acc-=step;}
    const p=sim.player;
    if(!sword&&p.x>roadX(44.4)){p.x=roadX(44.4);p.vx=0;}
    if(p.hp<=0&&mode==='play')beginDeath();
@@ -732,7 +751,7 @@ function frame(now){
    }
    const near=nearby();
    const approaching=sword&&!fight.b.won&&p.x>=fight.arena.left-8&&p.x<fight.arena.trigger;
-   const tip=fight.locked?'':approaching?'Observatorio del Eclipse · Al cruzar el umbral, la arena se cerrará hasta vencer al guardián.':near?(touch?'':'E · ')+near.label:!sword&&p.x>roadX(44.3)?'Regresa al altar. La espada te llama.':(!touch&&sword&&p.x>=roadX(42)&&p.x<roadX(49)?'J · Atacar  /  K · Esquivar  /  M · Mapa':p.x<8?(touch?'Arrastra el joystick. Pulsa ↑ para saltar.':'A/D o ← → para moverte · Espacio para saltar'):level.tutorials.findLast(x=>p.x>=x.x)?.text||'');
+   const tip=fight.locked?'':approaching?'Observatorio del Eclipse · Al cruzar el umbral, la arena se cerrará hasta vencer al guardián.':near?(touch?'':'E · ')+near.label:fight.b.won&&!secondWon&&coreFound.size<3&&Math.abs(p.x-roadX(402))<9?'Para despertar a la Cantora, activa los tres mecanismos del Núcleo del Osario.':p.x>=level.ossuaryCore.start&&p.x<=level.ossuaryCore.end?'Núcleo del Osario · Activa los mecanismos y esquiva los engranajes.':!sword&&p.x>roadX(44.3)?'Regresa al altar. La espada te llama.':(!touch&&sword&&p.x>=roadX(42)&&p.x<roadX(49)?'J · Atacar  /  K · Esquivar  /  M · Mapa':p.x<8?(touch?'Arrastra el joystick. Pulsa ↑ para saltar.':'A/D o ← → para moverte · Espacio para saltar'):level.tutorials.findLast(x=>p.x>=x.x)?.text||'');
    const tipNode=touch?touchHint.firstElementChild:hint;
    if(tipNode.textContent!==tip)tipNode.textContent=tip;
    touchHint.classList.toggle('near',!!near);
@@ -743,7 +762,11 @@ function frame(now){
   }
  }else acc=0;
  const p=sim.player,t=now/1000;
- const worldMode=!['title','slots','help','credits','duelwon'].includes(mode)&&(mode!=='options'||optionReturn!=='title');
+ coreArt.update(t,coreFound);
+ if(mode==='play'&&p.x>=level.ossuaryCore.start&&p.x<=level.ossuaryCore.end&&p.invulnerable<=0){for(const g of level.ossuaryCore.gears){const gy=gearY(g,t);if(Math.abs(p.x-g.x)<.82&&p.y<gy+.72&&p.y+p.height>gy-.72){sim.damagePlayer(1,Math.sign(p.x-g.x)||1);break;}}}
+ const forestPlaying=!!slot&&!sword&&!cinema&&!document.hidden&&['play','dialogue','intro'].includes(mode)&&p.x<roadX(46);
+ forestSound.update(forestPlaying,volume,dt);
+ const worldMode=!['title','slots','help','credits'].includes(mode)&&(mode!=='options'||optionReturn!=='title');
  const framed=fight.locked&&worldMode;
  const framing=framed?arenaView(fight.arena,vw/vh,stage.clientHeight<480):null;
  if(framed){camX=framing.x;camY=framing.y;}

@@ -98,7 +98,7 @@ export function createSimulation(config = {}) {
     player.grounded = groundAt(player);
     enemies.splice(0, enemies.length, ...(config.enemies ?? []).map((spec, id) => {
       const type = spec.type ?? (spec.variant === 2 ? 'brute' : spec.variant === 1 ? 'stalker' : 'shade');
-      const brute = ['brute','guardian','warden','curator'].includes(type);
+      const brute = ['brute','guardian','warden','curator','spider-boss'].includes(type);
       const flying=type==='moth', shooter=type==='sentry', hopper=type==='hopper';
       const stalker = type === 'stalker' || type === 'wisp' || hopper || flying;
       const a = actor(spec, { width: brute ? 0.94 : 0.66, height: brute ? 1.58 : 1.15, hp: brute ? 5 : 3 });

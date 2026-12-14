@@ -119,6 +119,17 @@ export function createWorld(THREE, scene, {platforms=[], hazards=[], width=104, 
         extension.userData.baseX=edgeX;extension.userData.speed=speed;extension.userData.layer=layer;forestTiles.push(extension);
       }
       new THREE.TextureLoader().load('./art/fondos/bosque3-capa'+layer+'-'+i+'.webp',tx=>{
+        // The painted forest is shorter than a portrait viewport. Fade its
+        // upper edge into the sky instead of exposing a hard horizontal seam.
+        const image=tx.image, [edgeCanvas,edge]=cv(image.width,image.height);
+        edge.drawImage(image,0,0);
+        edge.globalCompositeOperation='destination-in';
+        const fade=edge.createLinearGradient(0,0,0,image.height*.17);
+        fade.addColorStop(0,'rgba(0,0,0,0)');
+        fade.addColorStop(1,'rgba(0,0,0,1)');
+        edge.fillStyle=fade;edge.fillRect(0,0,image.width,image.height);
+        edge.globalCompositeOperation='source-over';
+        tx.image=edgeCanvas;
         tx.colorSpace=THREE.SRGBColorSpace;tx.magFilter=THREE.LinearFilter;tx.minFilter=THREE.LinearFilter;tx.generateMipmaps=false;
         m.material.map=tx;m.material.needsUpdate=true;m.userData.ready=true;
         if(extension){extension.material.map=tx;extension.material.needsUpdate=true;extension.userData.ready=true;}

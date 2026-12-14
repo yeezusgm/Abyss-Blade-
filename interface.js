@@ -5,7 +5,7 @@ export const iconCrystal='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m
 export function mapMarkup(level,journey,playerX){
   const index=x=>Math.max(0,level.zones.findLastIndex(z=>x>=z.x));
   const ys=[115,103,114,87,114,140,118,96,144,120];
-  const network=[[482,112,58],[548,67,66],[548,163,66],[656,112,65],[752,112,76],[848,112,76],[944,112,76]];
+  const network=[[482,112,58],[548,67,66],[548,163,66],[656,112,65],[752,112,76],[848,112,76],[944,112,76],[630,163,66]];
   const start=level.zones.findIndex(z=>z.network);
   const routeEnd=level.zones[start].x;
   const oldX=x=>26+x/routeEnd*455;
@@ -23,7 +23,7 @@ export function mapMarkup(level,journey,playerX){
     return `<g class="${known?'known':'unknown'}"><title>${label}</title>${branch}<path d="M${x+3} ${y-10}H${x+w-4}v20H${x+3}z"/><text x="${x+w/2}" y="${cy}" text-anchor="middle">${known?i+1:'?'}</text></g>`;
   }).join('');
   const lines=segs.slice(1,start+1).map((s,i)=>`<path class="corridor" d="M${s.x-8} ${segs[i].y}h8V${s.y}h8"/>`).join('')+
-    '<path class="corridor" d="M540 112H545V67H551 M540 112H545V163H551 M538 112H657"/>'+(level.plague?'<path class="corridor" d="M720 112h35 M828 112h23"/>':'')+(level.elfGrove?'<path class="corridor" d="M924 112h23"/>':'');
+    '<path class="corridor" d="M540 112H545V67H551 M540 112H545V163H551 M538 112H657"/>'+(level.plague?'<path class="corridor" d="M720 112h35 M828 112h23"/>':'')+(level.elfGrove?'<path class="corridor" d="M924 112h23"/>':'')+(level.ossuaryCore?'<path class="corridor" d="M611 163h22"/>':'');
 
   const stations=level.stations.filter(s=>journey.unlocked.has(s.id)).map(s=>`<circle class="beacon-dot" cx="${xs(s.x)}" cy="${row(s.x)-20}" r="4"><title>${text(s.name)}</title></circle>`).join('');
   const gates=level.platforms.filter(p=>p.gateId&&!p.gateId.startsWith('peste-')&&journey.seen.has(index(p.x))).map(p=>`<path class="${journey.cleared.has(p.gateId)?'gate-open':'gate-shut'}" d="M${xs(p.x)} ${row(p.x)-7}v14"/>`).join('');

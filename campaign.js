@@ -1,3 +1,4 @@
+import {addOssuaryCore} from './nucleo-osario.js';
 import {extendRoad,roadX} from './main-road.js';
 import {placeForge} from './forja.js';
 import {addEncounters} from './encuentros.js';
@@ -49,18 +50,39 @@ export function buildCampaign(base){
  for(const station of level.stations)if(Object.hasOwn(statueX,station.id))station.x=statueX[station.id];
  addPlatformPits(level);
  addTraversals(level);
+ // The glass terrace steps overlap Otter's camp at ground level. Keep their
+ // landing heights but open the space underneath for access and interaction.
+ for(const p of level.platforms){
+  if(p.id==='terraza-escalon'&&p.x<370&&p.x+p.w>359){
+   const top=p.y+p.h;p.y=top-.24;p.h=.24;p.oneWay=true;
+  }
+ }
  // El muro que cerraba la aldea ahora conduce al bosque élfico.
  level.platforms=level.platforms.filter(p=>!(p.kind==='ruin'&&!p.gateId&&Math.abs(p.x-(village.end-.7))<.02&&p.h>10));
  const grove=makeElfGrove(village.end);level.elfGrove=grove;level.width=level.maxX=grove.end;level.exit=grove.exit;
  for(const key of ['platforms','hazards','enemies','pickups','stations','tutorials'])level[key].push(...grove[key]);
+ // A self-contained arena at the eastern edge of the village; the elven
+ // area's existing coordinates remain unchanged for older saves and warps.
+ const left=village.end-18.8,right=village.end-.7,floor=1.23;
+ level.spiderArena={left,right,floor,entry:left+1.35};
+ level.platforms=level.platforms.filter(p=>!(p.oneWay&&p.x<right&&p.x+p.w>left));
+ level.hazards=level.hazards.filter(h=>!(h.x<right&&h.x+h.w>left&&h.y>=floor-.5));
+ level.enemies=level.enemies.filter(e=>!(e.x>left&&e.x<right));
+ level.platforms.push({x:left,y:-16,w:.6,h:36,kind:'ruin',gateId:'spider-entry'},
+  {x:right,y:-16,w:.6,h:36,kind:'ruin',gateId:'spider-exit'});
+ level.enemies.push({id:'spider-boss',type:'spider-boss',x:right-5,y:floor,left:left+2,right:right-2,
+  width:2.3,height:1.9,hp:28,awareness:20,range:2.0,speed:2.1,windup:.78,recovery:1.05,active:false,patrol:false});
  level.checkpoints.push(...grove.stations.map(({x,y})=>({x,y})));
  level.zones.push({x:grove.start,name:'Jardines de la Luna',network:true,mapY:112});
- level.ending=['ROWENA — Las guardianas protegen este lugar incluso ahora.','EL ECO — El bosque élfico aún recuerda una luz anterior al Abismo. Sigue su rastro, Row.'];
+ level.ending=['ROWENA — Las guardianas protegen este lugar incluso ahora. Pensé que todo lo que tocó el Abismo había desaparecido.', 'EL ECO — Algunos conservaron semillas y mapas. Otros siguieron curando cuando se cerraron las puertas.', 'ROWENA — Quienes siguen aquí recuerdan partes distintas de lo que sucedió.', 'EL ECO — La espada nos trajo hasta aquí, pero todavía no sabemos quién abrió el primer umbral.', 'ROWENA — Entonces seguiré escuchando. Quiero encontrar el origen sin abandonar a quienes todavía están aquí.'];
+ level.ossuaryCore=addOssuaryCore(level,roadX);
  return level;
 }
 export function loadDestination(slot,level,marsh,arena){
  if(slot.inObservatory&&!marsh.admitted)return {x:arena.entry,y:arena.floor};
  const d=slot.checkpoint??level.spawn;
+ // The core is a detached room beyond the world map, not part of the marsh.
+ if(level.ossuaryCore&&d.x>=level.ossuaryCore.start&&d.x<=level.ossuaryCore.end)return d;
  // Players who finished the previous chapter can walk directly into its continuation.
  if(slot.complete&&slot.finishAt!==level.exit.x&&marsh.admitted&&slot.finishAt<level.village.start)return level.marshExit;
  if(d.x>=level.plague.start){

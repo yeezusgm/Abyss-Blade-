@@ -6,6 +6,7 @@ import {sheetForType,enemyFrame} from './bestiario.js';
 const frames={idle:[0,2,1,3,4,5,6,7,8],run:[9,10,11,12,13,14],jump:[15],hurt:[16,17],dead:[18,19,20,21,22],attack:[23,24,25,26,27]};
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
 const abyssSword=new Image();abyssSword.src='./art/espada-abisal.png';
+const spiderBossArt=new Image();spiderBossArt.src='./art/spider-boss.png';
 function imagePlane(T,scene,px,size,z,detail=1,pad=0){
   const image=document.createElement('canvas');image.width=image.height=px*detail;
   const c=image.getContext('2d');c.scale(detail,detail);c.translate(pad,pad);c.imageSmoothingEnabled=false;
@@ -165,14 +166,20 @@ export function createActors(T,scene,sim,sprites){
       const sheet=sheetForType(e.type);
       if(!a){
         if(sheet)a=sprites.actor(scene,sheet,2.4,54);
-        else if(e.type==='curator'||e.type==='villager'||elves[e.type]){
-          a=e.type==='elf-maga'?imagePlane(T,scene,120,4.8,2.4):elves[e.type]?imagePlane(T,scene,90,4.0,2.4):e.type==='villager'?imagePlane(T,scene,90,3.75,2.4):imagePlane(T,scene,48,2.86,2.4);
+        else if(e.type==='curator'||e.type==='villager'||e.type==='spider-boss'||elves[e.type]){
+          a=e.type==='spider-boss'?imagePlane(T,scene,398,5.2,2.4):e.type==='elf-maga'?imagePlane(T,scene,120,4.8,2.4):elves[e.type]?imagePlane(T,scene,90,4.0,2.4):e.type==='villager'?imagePlane(T,scene,90,3.75,2.4):imagePlane(T,scene,48,2.86,2.4);
           a.dispose=()=>{scene.remove(a.mesh);a.mesh.geometry.dispose();a.mesh.material.dispose();a.tex.dispose();};
         }else continue;
         shades.set(e,a);
       }
       if(sheet)a.pose(e.x,e.y,e.facing,enemyFrame(e,sim.time),(e.hurt>0&&!quiet) ? .76 : 1);
-      else if(elves[e.type]){
+      else if(e.type==='spider-boss'){
+        const progress=clamp(1-e.timer/(e.stateDuration||1),0,.999);
+        const frame=e.hurt>0&&!quiet?21:e.state==='windup'?6+Math.floor(progress*3):e.state==='strike'?9+Math.floor(progress*2):e.state==='recovery'?11+Math.floor(progress*2):Math.floor(clock*5)%6;
+        const feet=[282,281,278,273,273,282,376,386,398,388,388,376,362,360,353,350,316,309,306,282,281,281];
+        a.c.clearRect(0,0,398,398);a.mesh.visible=spiderBossArt.complete&&!!spiderBossArt.naturalWidth;
+        if(a.mesh.visible){place(a,e.x,e.y,1,feet[frame]);a.c.drawImage(spiderBossArt,frame*334,0,334,398,32,0,334,398);a.tex.needsUpdate=true;}
+      }else if(elves[e.type]){
         const img=elves[e.type],mage=e.type==='elf-maga',lancer=e.type==='elf-lancera',cell=mage?120:90,cols=mage?6:lancer?6:5;
         const frame=elfFrame(e,clock);
         a.c.clearRect(0,0,cell,cell);a.mesh.visible=img.complete&&!!img.naturalWidth;
